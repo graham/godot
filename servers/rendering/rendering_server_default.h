@@ -224,7 +224,24 @@ public:
 	}
 
 	//these go through command queue if they are in another thread
-	FUNC3(texture_2d_update, RID, const Ref<Image> &, int)
+
+	// The caller keeps its Image and may write it again before the render thread runs the queued update (the font
+	// cache adds the next glyphs into the sheet it just handed over). Queue an Image of our own that shares the pixel
+	// data, so the caller's next write copies on write instead of changing what the render thread reads.
+	virtual void texture_2d_update(RID p_texture, const Ref<Image> &p_image, int p_layer = 0) override {
+		WRITE_ACTION
+		if (ASYNC_COND_PUSH) {
+			Ref<Image> own;
+			if (p_image.is_valid()) {
+				own.instantiate();
+				own->copy_internals_from(p_image);
+			}
+			command_queue.push(server_name, &ServerName::texture_2d_update, p_texture, own, p_layer);
+		} else {
+			command_queue.flush_if_pending();
+			server_name->texture_2d_update(p_texture, p_image, p_layer);
+		}
+	}
 	FUNC2(texture_3d_update, RID, const Vector<Ref<Image>> &)
 	FUNC4(texture_external_update, RID, int, int, uint64_t)
 	FUNC2(texture_proxy_update, RID, RID)

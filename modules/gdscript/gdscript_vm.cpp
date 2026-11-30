@@ -38,11 +38,13 @@
 
 #ifdef DEBUG_ENABLED
 
-static bool _profile_count_as_native(const Object *p_base_obj, const StringName &p_methodname) {
-	if (!p_base_obj) {
+// Takes the class name read BEFORE the call, never the object: the call may have freed it (`free()`, or a method
+// that frees its own object), and asking a freed object its class name is a use-after-free.
+static bool _profile_count_as_native(const StringName &p_class_name, const StringName &p_methodname) {
+	if (p_class_name == StringName()) {
 		return false;
 	}
-	StringName cname = p_base_obj->get_class_name();
+	const StringName &cname = p_class_name;
 	if ((p_methodname == "new" && cname == "GDScript") || p_methodname == "call") {
 		return false;
 	}
@@ -1973,7 +1975,7 @@ Variant GDScriptFunction::call(GDScriptInstance *p_instance, const Variant **p_a
 
 				if (GDScriptLanguage::get_singleton()->profiling) {
 					uint64_t t_taken = OS::get_singleton()->get_ticks_usec() - call_time;
-					if (GDScriptLanguage::get_singleton()->profile_native_calls && _profile_count_as_native(base_obj, *methodname)) {
+					if (GDScriptLanguage::get_singleton()->profile_native_calls && _profile_count_as_native(base_class, *methodname)) {
 						_profile_native_call(t_taken, *methodname, base_class);
 					}
 					function_call_time += t_taken;

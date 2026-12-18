@@ -74,6 +74,7 @@ private:
 	int max_physics_steps_per_frame = 8;
 	int max_user_physics_steps_per_frame = 8;
 	double _physics_interpolation_fraction = 0.0f;
+	double physics_tick_pace = 1.0;
 	bool abort_on_gpu_errors = false;
 	bool use_validation_layers = false;
 	bool generate_spirv_debug_info = false;
@@ -124,6 +125,9 @@ public:
 
 	void set_physics_jitter_fix(double p_threshold);
 	double get_physics_jitter_fix() const;
+
+	void set_physics_tick_pace(double p_pace);
+	double get_physics_tick_pace() const { return physics_tick_pace; }
 
 	virtual void set_max_fps(int p_fps);
 	virtual int get_max_fps() const;

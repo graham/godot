@@ -4981,6 +4981,12 @@ bool Main::iteration() {
 
 	const double time_scale = Engine::get_singleton()->get_effective_time_scale();
 
+	// A pace below 1 feeds the tick accumulator only that share of each frame's time (see MainTimerSync::advance_checked),
+	// so a tick stands for 1 / pace as much frame time, and its delta grows to match. At 1 nothing here changes.
+	const double physics_tick_pace = Engine::get_singleton()->get_physics_tick_pace();
+	const double physics_tick_seconds = physics_tick_pace == 1.0 ? physics_step : physics_step / physics_tick_pace;
+	const double physics_delta = physics_tick_seconds * time_scale;
+
 	MainFrameTime advance = main_timer_sync.advance(physics_step, physics_ticks_per_second);
 	double process_step = advance.process_step;
 	double scaled_step = process_step * time_scale;
@@ -5000,7 +5006,7 @@ bool Main::iteration() {
 
 	const int max_physics_steps = Engine::get_singleton()->get_user_max_physics_steps_per_frame();
 	if (fixed_fps == -1 && advance.physics_steps > max_physics_steps) {
-		process_step -= (advance.physics_steps - max_physics_steps) * physics_step;
+		process_step -= (advance.physics_steps - max_physics_steps) * physics_tick_seconds;
 		advance.physics_steps = max_physics_steps;
 	}
 
@@ -5044,7 +5050,7 @@ bool Main::iteration() {
 #endif // PHYSICS_2D_DISABLED
 
 		GodotProfileZoneGrouped(_physics_zone, "physics_process");
-		if (OS::get_singleton()->get_main_loop()->physics_process(physics_step * time_scale)) {
+		if (OS::get_singleton()->get_main_loop()->physics_process(physics_delta)) {
 #ifndef PHYSICS_3D_DISABLED
 			PhysicsServer3D::get_singleton()->end_sync();
 #endif // PHYSICS_3D_DISABLED
@@ -5062,11 +5068,11 @@ bool Main::iteration() {
 
 #ifndef NAVIGATION_2D_DISABLED
 		GodotProfileZoneGrouped(_profile_zone, "NavigationServer2D::physics_process");
-		NavigationServer2D::get_singleton()->physics_process(physics_step * time_scale);
+		NavigationServer2D::get_singleton()->physics_process(physics_delta);
 #endif // NAVIGATION_2D_DISABLED
 #ifndef NAVIGATION_3D_DISABLED
 		GodotProfileZoneGrouped(_profile_zone, "NavigationServer3D::physics_process");
-		NavigationServer3D::get_singleton()->physics_process(physics_step * time_scale);
+		NavigationServer3D::get_singleton()->physics_process(physics_delta);
 #endif // NAVIGATION_3D_DISABLED
 
 		navigation_process_ticks = MAX(navigation_process_ticks, OS::get_singleton()->get_ticks_usec() - navigation_begin); // keep the largest one for reference
@@ -5078,13 +5084,13 @@ bool Main::iteration() {
 #ifndef PHYSICS_3D_DISABLED
 		GodotProfileZoneGrouped(_profile_zone, "3D physics");
 		PhysicsServer3D::get_singleton()->end_sync();
-		PhysicsServer3D::get_singleton()->step(physics_step * time_scale);
+		PhysicsServer3D::get_singleton()->step(physics_delta);
 #endif // PHYSICS_3D_DISABLED
 
 #ifndef PHYSICS_2D_DISABLED
 		GodotProfileZoneGrouped(_profile_zone, "2D physics");
 		PhysicsServer2D::get_singleton()->end_sync();
-		PhysicsServer2D::get_singleton()->step(physics_step * time_scale);
+		PhysicsServer2D::get_singleton()->step(physics_delta);
 #endif // PHYSICS_2D_DISABLED
 
 		message_queue->flush();

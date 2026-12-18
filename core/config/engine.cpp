@@ -87,6 +87,11 @@ double Engine::get_physics_jitter_fix() const {
 	return physics_jitter_fix;
 }
 
+void Engine::set_physics_tick_pace(double p_pace) {
+	ERR_FAIL_COND_MSG(!(p_pace > 0.0 && p_pace <= 1.0), "Engine physics tick pace must be greater than 0 and at most 1.");
+	physics_tick_pace = p_pace;
+}
+
 void Engine::set_max_fps(int p_fps) {
 	_max_fps = p_fps > 0 ? p_fps : 0;
 

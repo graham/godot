@@ -434,6 +434,16 @@ MainFrameTime MainTimerSync::advance_checked(double p_physics_step, int p_physic
 		p_process_step = 1.0 / fixed_fps;
 	}
 
+	// The physics tick pace (Engine::physics_tick_pace, above 0 up to 1) slows the ticks without changing their rate:
+	// everything below, time_accum and time_deficit included, counts only the paced share of the frame's time, and
+	// the step handed back is turned back into frame time at the end. Because time_accum stays the same share of a
+	// tick whatever the pace, the pace may change on any frame without moving the interpolation fraction. Changing
+	// the physics rate instead re-reads time_accum at the new rate, so the fraction (and the drawn picture) jumps.
+	const double pace = Engine::get_singleton()->get_physics_tick_pace();
+	if (pace != 1.0) {
+		p_process_step *= pace;
+	}
+
 	float min_output_step = p_process_step / 8;
 	min_output_step = MAX(min_output_step, 1E-6);
 
@@ -500,6 +510,10 @@ MainFrameTime MainTimerSync::advance_checked(double p_physics_step, int p_physic
 	// p_physics_step is 1.0 / iterations_per_sec
 	// i.e. the time in seconds taken by a physics tick
 	ret.interpolation_fraction = time_accum / p_physics_step;
+
+	if (pace != 1.0) {
+		ret.process_step /= pace;
+	}
 
 	return ret;
 }

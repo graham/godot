@@ -31,6 +31,7 @@
 #include "ip.h"
 
 #include "core/object/class_db.h"
+#include "core/os/fork_hooks.h"
 #include "core/os/semaphore.h"
 #include "core/os/thread.h"
 #include "core/templates/hash_map.h"
@@ -329,6 +330,22 @@ IP *IP::get_singleton() {
 	return singleton;
 }
 
+// FORK SUPPORT (core/os/fork_hooks.h): the resolver thread idles on its semaphore; stop it as the destructor does, and
+// start a fresh one. A query still waiting keeps its queue entry and is answered by the new thread.
+static bool _ip_resolver_fork_stop(void *p_userdata) {
+	_IP_ResolverPrivate *ipr = static_cast<_IP_ResolverPrivate *>(p_userdata);
+	ipr->thread_abort.set();
+	ipr->sem.post();
+	ipr->thread.wait_to_finish();
+	return true;
+}
+
+static void _ip_resolver_fork_start(void *p_userdata) {
+	_IP_ResolverPrivate *ipr = static_cast<_IP_ResolverPrivate *>(p_userdata);
+	ipr->thread_abort.clear();
+	ipr->thread.start(_IP_ResolverPrivate::_thread_function, ipr);
+}
+
 IP *(*IP::_create)() = nullptr;
 
 IP *IP::create() {
@@ -343,9 +360,11 @@ IP::IP() {
 
 	resolver->thread_abort.clear();
 	resolver->thread.start(_IP_ResolverPrivate::_thread_function, resolver);
+	ForkHooks::add("IP resolver", &_ip_resolver_fork_stop, &_ip_resolver_fork_start, resolver);
 }
 
 IP::~IP() {
+	ForkHooks::remove(resolver);
 	resolver->thread_abort.set();
 	resolver->sem.post();
 	resolver->thread.wait_to_finish();

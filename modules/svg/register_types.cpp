@@ -32,6 +32,8 @@
 
 #include "image_loader_svg.h"
 
+#include "core/os/fork_hooks.h"
+
 #include <thorvg.h>
 
 #ifdef THREADS_ENABLED
@@ -42,6 +44,20 @@
 
 static Ref<ImageLoaderSVG> image_loader_svg;
 
+#if TVG_THREADS > 0
+// FORK SUPPORT (core/os/fork_hooks.h): ThorVG's task scheduler keeps a worker thread waiting on a condition variable. A
+// full term() ends it (refused while a picture is still being drawn, and the fork is then refused too); init() makes it again.
+static int svg_fork_token = 0;
+
+static bool _svg_fork_stop(void *p_userdata) {
+	return tvg::Initializer::term() == tvg::Result::Success;
+}
+
+static void _svg_fork_start(void *p_userdata) {
+	tvg::Initializer::init(TVG_THREADS);
+}
+#endif
+
 void initialize_svg_module(ModuleInitializationLevel p_level) {
 	if (p_level != MODULE_INITIALIZATION_LEVEL_SCENE) {
 		return;
@@ -50,6 +66,9 @@ void initialize_svg_module(ModuleInitializationLevel p_level) {
 	if (tvg::Initializer::init(TVG_THREADS) != tvg::Result::Success) {
 		return;
 	}
+#if TVG_THREADS > 0
+	ForkHooks::add("ThorVG", &_svg_fork_stop, &_svg_fork_start, &svg_fork_token);
+#endif
 
 	image_loader_svg.instantiate();
 	ImageLoader::add_image_format_loader(image_loader_svg);
@@ -67,5 +86,8 @@ void uninitialize_svg_module(ModuleInitializationLevel p_level) {
 
 	ImageLoader::remove_image_format_loader(image_loader_svg);
 	image_loader_svg.unref();
+#if TVG_THREADS > 0
+	ForkHooks::remove(&svg_fork_token);
+#endif
 	tvg::Initializer::term();
 }

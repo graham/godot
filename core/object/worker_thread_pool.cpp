@@ -33,6 +33,7 @@
 #include "core/object/class_db.h"
 #include "core/object/message_queue.h"
 #include "core/object/script_language.h"
+#include "core/os/fork_hooks.h"
 #include "core/os/os.h"
 #include "core/os/safe_binary_mutex.h"
 #include "core/os/thread_safe.h"
@@ -832,6 +833,76 @@ void WorkerThreadPool::init(int p_thread_count, float p_low_priority_task_ratio)
 		threads[i].thread.start(&WorkerThreadPool::_thread_function, &threads[i]);
 		thread_ids.insert(threads[i].thread.get_id(), i);
 	}
+
+	if (this == singleton && !threads.is_empty()) {
+		// One hook for the singleton and every named pool.
+		ForkHooks::add("WorkerThreadPool", &WorkerThreadPool::_fork_stop, &WorkerThreadPool::_fork_start, this);
+	}
+}
+
+// FORK SUPPORT (core/os/fork_hooks.h). Drains the queues, lets every thread leave the script languages, joins it, and
+// forgets it; the tasks map is kept, so a task that completed before the fork can still be waited for after it.
+// Refused while a pump task (a dedicated server thread) is running: it never finishes.
+bool WorkerThreadPool::_stop_threads_for_fork() {
+	if (threads.is_empty()) {
+		return true;
+	}
+	if (pump_task_count > 0) {
+		return false;
+	}
+
+	exit_languages_threads();
+	{
+		MutexLock lock(task_mutex);
+		_switch_runlevel(RUNLEVEL_EXIT);
+	}
+	for (ThreadData &data : threads) {
+		data.thread.wait_to_finish();
+	}
+
+	MutexLock lock(task_mutex);
+	fork_thread_count = threads.size();
+	threads.clear();
+	thread_ids.clear();
+	runlevel = RUNLEVEL_NORMAL;
+	memset(&runlevel_data, 0, sizeof(runlevel_data));
+	return true;
+}
+
+void WorkerThreadPool::_start_threads_after_fork() {
+	if (fork_thread_count == 0) {
+		return;
+	}
+	MutexLock lock(task_mutex);
+	threads.resize(fork_thread_count);
+	fork_thread_count = 0;
+	for (uint32_t i = 0; i < threads.size(); i++) {
+		threads[i].index = i;
+		threads[i].pool = this;
+		threads[i].thread.start(&WorkerThreadPool::_thread_function, &threads[i]);
+		thread_ids.insert(threads[i].thread.get_id(), i);
+	}
+}
+
+bool WorkerThreadPool::_fork_stop(void *p_userdata) {
+	WorkerThreadPool *pool = static_cast<WorkerThreadPool *>(p_userdata);
+	if (!pool->_stop_threads_for_fork()) {
+		return false;
+	}
+	for (KeyValue<StringName, WorkerThreadPool *> &E : named_pools) {
+		if (!E.value->_stop_threads_for_fork()) {
+			_fork_start(p_userdata);
+			return false;
+		}
+	}
+	return true;
+}
+
+void WorkerThreadPool::_fork_start(void *p_userdata) {
+	static_cast<WorkerThreadPool *>(p_userdata)->_start_threads_after_fork();
+	for (KeyValue<StringName, WorkerThreadPool *> &E : named_pools) {
+		E.value->_start_threads_after_fork();
+	}
 }
 
 void WorkerThreadPool::exit_languages_threads() {
@@ -855,6 +926,9 @@ void WorkerThreadPool::exit_languages_threads() {
 }
 
 void WorkerThreadPool::finish() {
+	if (this == singleton) {
+		ForkHooks::remove(this);
+	}
 	if (threads.is_empty()) {
 		return;
 	}

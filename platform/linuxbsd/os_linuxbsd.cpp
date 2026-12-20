@@ -30,6 +30,8 @@
 
 #include "os_linuxbsd.h"
 
+#include "fork_server.h"
+
 #include "core/io/certs_compressed.gen.h"
 #include "core/io/dir_access.h"
 #include "core/io/file_access.h"
@@ -982,6 +984,7 @@ void OS_LinuxBSD::run() {
 	}
 
 	main_loop->initialize();
+	ForkServer::initialize();
 
 	//uint64_t last_ticks=get_ticks_usec();
 
@@ -1000,9 +1003,18 @@ void OS_LinuxBSD::run() {
 		if (Main::iteration()) {
 			break;
 		}
+		ForkServer::after_iteration();
 	}
 
 	main_loop->finalize();
+
+	if (ForkServer::child_skips_cleanup()) {
+		// A forked child (fork_server.h) has freed its tree; the servers, the extensions and the rest are the server's
+		// boot, and tearing them down again in every child would be the cost the fork saved.
+		fflush(stdout);
+		fflush(stderr);
+		_exit(get_exit_code());
+	}
 }
 
 void OS_LinuxBSD::disable_crash_handler() {

@@ -113,6 +113,9 @@ public:
 
 	virtual void delay_usec(uint32_t p_usec) const override;
 	virtual uint64_t get_ticks_usec() const override;
+	// Moves the tick clock's start later, so get_ticks_usec() reads p_usec less: a forked child resumes its parent's clock
+	// where the parent stopped iterating, not after the time the parent spent idle (platform/linuxbsd/fork_server.cpp).
+	static void shift_ticks_start(uint64_t p_usec);
 
 	virtual Dictionary get_memory_info() const override;
 

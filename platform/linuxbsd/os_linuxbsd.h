@@ -46,6 +46,8 @@ typedef struct _FcObjectSet FcObjectSet;
 #endif
 
 class OS_LinuxBSD : public OS_Unix {
+	friend class ForkServer; // Sets a forked child's command line (fork_server.h).
+
 	virtual void delete_main_loop() override;
 
 #ifdef FONTCONFIG_ENABLED

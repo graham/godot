@@ -168,6 +168,12 @@ private:
 	uint32_t max_low_priority_threads = 0;
 	uint32_t low_priority_threads_used = 0;
 	uint32_t notify_index = 0; // For rotating across threads, no help distributing load.
+	uint32_t fork_thread_count = 0; // Threads to start again after a fork (core/os/fork_hooks.h); 0 when running.
+
+	bool _stop_threads_for_fork();
+	void _start_threads_after_fork();
+	static bool _fork_stop(void *p_userdata);
+	static void _fork_start(void *p_userdata);
 
 	uint64_t last_task = 1;
 	int pump_task_count = 0;

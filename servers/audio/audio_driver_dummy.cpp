@@ -30,6 +30,7 @@
 
 #include "audio_driver_dummy.h"
 
+#include "core/os/fork_hooks.h"
 #include "core/os/os.h"
 
 AudioDriverDummy *AudioDriverDummy::singleton = nullptr;
@@ -48,9 +49,27 @@ Error AudioDriverDummy::init() {
 
 	if (use_threads) {
 		thread.start(AudioDriverDummy::thread_func, this);
+		ForkHooks::add("AudioDriverDummy", &AudioDriverDummy::_fork_stop, &AudioDriverDummy::_fork_start, this);
 	}
 
 	return OK;
+}
+
+// FORK SUPPORT (core/os/fork_hooks.h): the mix thread sleeps between buffers; end it as finish() does, without freeing the
+// buffer, and start another. `active` is left as it was, so a started driver goes on mixing.
+bool AudioDriverDummy::_fork_stop(void *p_udata) {
+	AudioDriverDummy *ad = static_cast<AudioDriverDummy *>(p_udata);
+	ad->exit_thread.set();
+	if (ad->thread.is_started()) {
+		ad->thread.wait_to_finish();
+	}
+	return true;
+}
+
+void AudioDriverDummy::_fork_start(void *p_udata) {
+	AudioDriverDummy *ad = static_cast<AudioDriverDummy *>(p_udata);
+	ad->exit_thread.clear();
+	ad->thread.start(AudioDriverDummy::thread_func, ad);
 }
 
 void AudioDriverDummy::thread_func(void *p_udata) {
@@ -133,6 +152,7 @@ void AudioDriverDummy::mix_audio(int p_frames, int32_t *p_buffer) {
 }
 
 void AudioDriverDummy::finish() {
+	ForkHooks::remove(this);
 	if (use_threads) {
 		exit_thread.set();
 		if (thread.is_started()) {

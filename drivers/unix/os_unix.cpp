@@ -120,6 +120,10 @@ static void _setup_clock() {
 }
 #endif
 
+void OS_Unix::shift_ticks_start(uint64_t p_usec) {
+	_clock_start += p_usec;
+}
+
 struct sigaction old_action;
 
 static void handle_interrupt(int sig) {

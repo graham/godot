@@ -42,6 +42,8 @@ class AudioDriverDummy : public AudioDriver {
 	int32_t *samples_in = nullptr;
 
 	static void thread_func(void *p_udata);
+	static bool _fork_stop(void *p_udata);
+	static void _fork_start(void *p_udata);
 
 	uint32_t buffer_frames = 4096;
 	int32_t mix_rate = -1;

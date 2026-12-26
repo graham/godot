@@ -748,6 +748,15 @@ void GDExtension::_unregister_extension_class(GDExtensionClassLibraryPtr p_libra
 		ext->gdextension.parent->children.erase(&ext->gdextension);
 	}
 
+	// extension_classes.erase frees this ObjectGDExtension by value. Live objects
+	// still hold that address, and RefCounted::unreference then reads
+	// extension->unreference (0xC0000005 when the page is gone). Measured on the
+	// 4.8 double editor, 2026-12-25, after a headless bake printed RESULT=PASS.
+	ObjectGDExtension *dying = &ext->gdextension;
+	ObjectDB::debug_objects([](Object *p_object, void *p_userdata) {
+		p_object->detach_gdextension(static_cast<const ObjectGDExtension *>(p_userdata));
+	}, dying);
+
 #ifdef TOOLS_ENABLED
 	if (!ext->is_reloading) {
 		self->extension_classes.erase(class_name);

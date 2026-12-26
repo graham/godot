@@ -2311,6 +2311,16 @@ void Object::free_instance_binding(void *p_token) {
 	}
 }
 
+void Object::detach_gdextension(const ObjectGDExtension *p_extension) {
+	if (_extension != p_extension) {
+		return;
+	}
+	// Leak the extension instance until process exit. Freeing it here calls
+	// back into the library while its classes are being torn down.
+	_extension = nullptr;
+	_extension_instance = nullptr;
+}
+
 #ifdef TOOLS_ENABLED
 void Object::clear_internal_extension() {
 	ERR_FAIL_NULL(_extension);

@@ -841,6 +841,10 @@ public:
 	bool has_instance_binding(void *p_token);
 	void free_instance_binding(void *p_token);
 
+	// The class record is about to be freed. Forget it so a later
+	// RefCounted::unreference does not read the freed record.
+	void detach_gdextension(const ObjectGDExtension *p_extension);
+
 #ifdef TOOLS_ENABLED
 	void clear_internal_extension();
 	void reset_internal_extension(ObjectGDExtension *p_extension);

@@ -37,6 +37,8 @@
 #include "core/os/os.h"
 #include "core/profiling/profiling.h"
 
+#include <atomic>
+
 #ifdef DEBUG_ENABLED
 
 static bool _profile_count_as_native(const Object *p_base_obj, const StringName &p_methodname) {
@@ -733,14 +735,18 @@ Variant GDScriptFunction::call(GDScriptInstance *p_instance, const Variant **p_a
 				GET_VARIANT_PTR(b, 1);
 				GET_VARIANT_PTR(dst, 2);
 				// Compute signatures (types of operands) so it can be optimized when matching.
-				uint32_t op_signature = _code_ptr[ip + 5];
+				// Several threads may run this instruction for the first time at once. The first run writes the signature last (release),
+				// so a thread that reads it set (acquire) also reads the return type and the evaluator that belong to it.
+				static_assert(sizeof(std::atomic<int>) == sizeof(int));
+				std::atomic<int> *shared_signature = reinterpret_cast<std::atomic<int> *>(&_code_ptr[ip + 5]);
+				uint32_t op_signature = shared_signature->load(std::memory_order_acquire);
 				uint32_t actual_signature = (a->get_type() << 8) | (b->get_type());
 
 #ifdef DEBUG_ENABLED
 				if (op == Variant::OP_DIVIDE || op == Variant::OP_MODULE) {
 					// Don't optimize division and modulo since there's not check for division by zero with validated calls.
 					op_signature = 0xFFFF;
-					_code_ptr[ip + 5] = op_signature;
+					shared_signature->store(op_signature, std::memory_order_relaxed);
 				}
 #endif
 
@@ -765,11 +771,11 @@ Variant GDScriptFunction::call(GDScriptInstance *p_instance, const Variant **p_a
 						op_func(a, b, dst);
 
 						// Check again in case another thread already set it.
-						if (_code_ptr[ip + 5] == 0) {
-							_code_ptr[ip + 5] = actual_signature;
+						if (shared_signature->load(std::memory_order_relaxed) == 0) {
 							_code_ptr[ip + 6] = static_cast<int>(ret_type);
 							Variant::ValidatedOperatorEvaluator *tmp = reinterpret_cast<Variant::ValidatedOperatorEvaluator *>(&_code_ptr[ip + 7]);
 							*tmp = op_func;
+							shared_signature->store(actual_signature, std::memory_order_release);
 						}
 					}
 					initializer_mutex.unlock();

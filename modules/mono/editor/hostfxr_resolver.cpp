@@ -96,6 +96,9 @@ bool get_latest_fxr(const String &fxr_root, String &r_fxr_path) {
 	String latest_ver_str;
 
 	Ref<DirAccess> da = DirAccess::open(fxr_root);
+	if (da.is_null()) {
+		return false;
+	}
 	da->list_dir_begin();
 	for (String dir = da->get_next(); !dir.is_empty(); dir = da->get_next()) {
 		if (!da->current_is_dir() || dir == "." || dir == "..") {

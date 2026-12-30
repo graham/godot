@@ -333,6 +333,10 @@ Ref<DirAccess> DirAccess::create_temp(const String &p_prefix, bool p_keep, Error
 	}
 
 	Ref<DirAccess> dir_access = DirAccess::open(OS::get_singleton()->get_temp_path());
+	if (dir_access.is_null()) {
+		*r_error = ERR_FILE_CANT_OPEN;
+		ERR_FAIL_V_MSG(Ref<DirAccess>(), vformat(R"(%s: "%s" could not be opened.)", ERROR_COMMON_PREFIX, OS::get_singleton()->get_temp_path()));
+	}
 
 	uint32_t suffix_i = 0;
 	String path;
